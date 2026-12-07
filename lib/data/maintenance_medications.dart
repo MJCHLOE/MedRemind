@@ -291,13 +291,13 @@ const List<MaintenanceMedicationPreset> commonMaintenanceMedications = [
   MaintenanceMedicationPreset(
     name: 'Biogesic (Paracetamol 500mg)',
     defaultDosage: '500 mg (1 Tablet)',
-    defaultInstructions: 'Take 1 to 2 tablets every 4 hours as needed for fever or headache, with or without food.',
+    defaultInstructions: 'Take 1 to 2 tablets every 4 to 6 hours as needed for fever or headache, with or without food.',
     category: 'Tablet',
     defaultSchedule: 'Every 4 Hours',
     isHighRisk: false,
     therapeuticClass: 'Pain Relief & Fever Reducer (Paracetamol)',
     purpose: 'For headaches, fever, and mild to moderate body pain',
-    recommendedDosageGuide: 'DOSAGE GUIDE:\n• Adults & 12+ yrs: 1–2 tablets (500–1000 mg) every 4 hours as needed.\n• Maximum limit: 8 tablets (4,000 mg) in 24 hours.',
+    recommendedDosageGuide: 'DOSAGE GUIDE:\n• Adults & 12+ yrs: 1–2 tablets (500–1000 mg) every 4 to 6 hours as needed.\n• Maximum limit: 8 tablets (4,000 mg) in 24 hours.',
   ),
   MaintenanceMedicationPreset(
     name: 'Neozep Forte',
