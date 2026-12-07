@@ -62,10 +62,6 @@ class Medication {
 
   /// Strict hardcoded list of known high-risk drug keywords (case-insensitive).
   static const List<String> highRiskKeywords = [
-    'cetirizine',
-    'paracetamol',
-    'acetaminophen',
-    'biogesic',
     'ibuprofen',
     'alaxan',
     'medicol',
@@ -83,6 +79,8 @@ class Medication {
     'methadone',
     'warfarin',
     'coumadin',
+    'enoxaparin',
+    'lovenox',
     'digoxin',
     'insulin',
     'lithium',
@@ -103,13 +101,7 @@ class Medication {
   /// Returns a specific clinical safety warning message for high-risk medications.
   String get overdoseWarning {
     final lowerName = name.toLowerCase();
-    if (lowerName.contains('cetirizine')) {
-      return 'DO NOT EXCEED 1 TABLET (10mg) IN 24 HOURS. Overdose causes extreme drowsiness, tachycardia, urinary retention, and central nervous system depression.';
-    } else if (lowerName.contains('paracetamol') ||
-        lowerName.contains('acetaminophen') ||
-        lowerName.contains('biogesic')) {
-      return 'MAXIMUM DAILY LIMIT: Do not exceed 4,000 mg (8 x 500mg tablets) in 24 hours. Overdose causes severe liver toxicity.';
-    } else if (lowerName.contains('ibuprofen') ||
+    if (lowerName.contains('ibuprofen') ||
         lowerName.contains('mefenamic') ||
         lowerName.contains('aspirin') ||
         lowerName.contains('alaxan') ||

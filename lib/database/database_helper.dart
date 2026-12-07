@@ -49,6 +49,7 @@ class DatabaseHelper {
   // Hydration Column definitions
   static const String columnHydrationDate = 'date';
   static const String columnGlassesDrunk = 'glassesDrunk';
+  static const String columnTotalMl = 'totalMl';
 
   // Emergency Profile Column definitions
   static const String columnProfileId = 'id';
@@ -198,9 +199,14 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS $tableHydration (
         $columnHydrationDate TEXT PRIMARY KEY,
-        $columnGlassesDrunk INTEGER NOT NULL
+        $columnGlassesDrunk INTEGER NOT NULL,
+        $columnTotalMl INTEGER
       )
     ''');
+    try {
+      await db.execute(
+          'ALTER TABLE $tableHydration ADD COLUMN $columnTotalMl INTEGER');
+    } catch (_) {}
   }
 
   /// Ensures the emergency profile table exists even if migrated from an earlier SQLite version.
@@ -466,6 +472,122 @@ class DatabaseHelper {
       {
         columnHydrationDate: targetDate,
         columnGlassesDrunk: glasses,
+        columnTotalMl: glasses * 250,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Fetches total water volume in milliliters for a given date (defaults to today 'YYYY-MM-DD').
+  Future<int> getHydrationMl({String? date}) async {
+    final db = await database;
+    await _ensureHydrationTable(db);
+    final targetDate = date ?? _getTodayKey();
+
+    final List<Map<String, dynamic>> maps = await db.query(
+      tableHydration,
+      where: '$columnHydrationDate = ?',
+      whereArgs: [targetDate],
+      limit: 1,
+    );
+
+    if (maps.isNotEmpty) {
+      final totalMl = (maps.first[columnTotalMl] as num?)?.toInt();
+      if (totalMl != null) return totalMl;
+      final glasses = (maps.first[columnGlassesDrunk] as num?)?.toInt() ?? 0;
+      return glasses * 250;
+    }
+    return 0;
+  }
+
+  /// Sets and persists total water volume in milliliters for a given date.
+  Future<void> setHydrationMl(int ml, {String? date}) async {
+    final db = await database;
+    await _ensureHydrationTable(db);
+    final targetDate = date ?? _getTodayKey();
+    final clamped = ml.clamp(0, 10000);
+
+    await db.insert(
+      tableHydration,
+      {
+        columnHydrationDate: targetDate,
+        columnGlassesDrunk: (clamped / 250).round(),
+        columnTotalMl: clamped,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Adds [deltaMl] to today's total milliliters and returns the updated total.
+  Future<int> addHydrationMl(int deltaMl, {String? date}) async {
+    final current = await getHydrationMl(date: date);
+    final updated = (current + deltaMl).clamp(0, 10000);
+    await setHydrationMl(updated, date: date);
+    return updated;
+  }
+
+  /// Fetches saved hydration container and unit size preferences.
+  Future<Map<String, dynamic>> getHydrationPreferences() async {
+    final db = await database;
+    await _ensureAppSettingsTable(db);
+
+    final List<Map<String, dynamic>> maps = await db.query(tableAppSettings);
+    final settingsMap = {
+      for (var row in maps)
+        row[columnSettingKey] as String: row[columnSettingValue] as String
+    };
+
+    return {
+      'containerType': settingsMap['hydration_container_type'] ?? 'glass',
+      'targetGlasses':
+          int.tryParse(settingsMap['hydration_target_glasses'] ?? '8') ?? 8,
+      'bottleSizeMl':
+          int.tryParse(settingsMap['hydration_bottle_size_ml'] ?? '500') ?? 500,
+      'tumblerSizeMl':
+          int.tryParse(settingsMap['hydration_tumbler_size_ml'] ?? '1000') ??
+              1000,
+    };
+  }
+
+  /// Persists hydration container and unit size preferences.
+  Future<void> setHydrationPreferences({
+    required String containerType,
+    required int targetGlasses,
+    required int bottleSizeMl,
+    required int tumblerSizeMl,
+  }) async {
+    final db = await database;
+    await _ensureAppSettingsTable(db);
+
+    await db.insert(
+      tableAppSettings,
+      {
+        columnSettingKey: 'hydration_container_type',
+        columnSettingValue: containerType,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await db.insert(
+      tableAppSettings,
+      {
+        columnSettingKey: 'hydration_target_glasses',
+        columnSettingValue: targetGlasses.toString(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await db.insert(
+      tableAppSettings,
+      {
+        columnSettingKey: 'hydration_bottle_size_ml',
+        columnSettingValue: bottleSizeMl.toString(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await db.insert(
+      tableAppSettings,
+      {
+        columnSettingKey: 'hydration_tumbler_size_ml',
+        columnSettingValue: tumblerSizeMl.toString(),
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );

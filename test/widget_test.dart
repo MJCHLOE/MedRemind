@@ -37,10 +37,10 @@ void main() {
       expect(med.isHighRisk, isFalse);
     });
 
-    test('Medication model flags high-risk drugs for Painkillers and Cetirizine', () {
+    test('Medication model flags high-risk drugs for Painkillers and Warfarin', () {
       final painkiller = Medication(
         id: 'pk_1',
-        name: 'Painkillers (Acetaminophen / Codeine)',
+        name: 'Painkillers (Tramadol 50mg)',
         dosage: '1 Capsule',
         scheduledTime: '12:00 PM',
         instructions: 'Take as needed',
@@ -48,11 +48,11 @@ void main() {
         isSynced: false,
       );
 
-      final allergy = Medication(
-        id: 'al_1',
-        name: 'Cetirizine 10mg',
-        dosage: '1 Tablet',
-        scheduledTime: '02:00 PM',
+      final bloodThinner = Medication(
+        id: 'bt_1',
+        name: 'Warfarin (Coumadin)',
+        dosage: '2 mg',
+        scheduledTime: '06:00 PM',
         instructions: 'Take daily',
         updatedAt: 12345678,
         isSynced: true,
@@ -61,8 +61,8 @@ void main() {
       expect(painkiller.isHighRisk, isTrue);
       expect(painkiller.overdoseWarning, contains('OVERDOSE WARNING'));
 
-      expect(allergy.isHighRisk, isTrue);
-      expect(allergy.overdoseWarning, contains('DO NOT EXCEED 1 TABLET'));
+      expect(bloodThinner.isHighRisk, isTrue);
+      expect(bloodThinner.overdoseWarning, contains('BLEEDING RISK'));
     });
 
     test('Medication model serialization and deserialization works seamlessly', () {
@@ -160,15 +160,15 @@ void main() {
         );
         await DatabaseHelper.instance.insertMedication(
           Medication(
-            id: 'test_cetirizine',
-            name: 'Cetirizine 10mg',
-            dosage: '1 Tablet',
-            scheduledTime: '02:00 PM',
+            id: 'test_warfarin',
+            name: 'Warfarin (Coumadin)',
+            dosage: '2 mg',
+            scheduledTime: '06:00 PM',
             instructions: 'Take daily',
             isTaken: true,
             updatedAt: DateTime.now().millisecondsSinceEpoch,
             emergencySafetyInfo:
-                'DO NOT EXCEED 1 TABLET IN 24 HOURS. Overdose causes extreme drowsiness, tachycardia, and urinary retention.',
+                'HIGH OVERDOSE BLEEDING RISK: Narrow therapeutic index. Risk of severe internal hemorrhage.',
           ),
         );
       });
@@ -189,7 +189,7 @@ void main() {
       expect(find.text('TODAY’S PROGRESS'), findsOneWidget);
       expect(find.text('HIGH-RISK MEDICATION • OVERDOSE WARNING'), findsWidgets);
       expect(find.textContaining('Painkillers'), findsWidgets);
-      expect(find.textContaining('Cetirizine'), findsWidgets);
+      expect(find.textContaining('Warfarin'), findsWidgets);
       expect(find.text('TAKEN'), findsWidgets);
       expect(find.text('MARK TAKEN'), findsWidgets);
 
@@ -235,8 +235,8 @@ void main() {
       expect(find.text('mg'), findsWidgets);
 
       // Enter high-risk medication to verify auto-population of emergency safety info
-      final nameField = find.widgetWithText(TextField, 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)');
-      await tester.enterText(nameField, 'Cetirizine 10mg');
+      final nameField = find.widgetWithText(TextField, 'Medication Name (e.g. Painkillers, Biogesic, Amlodipine)');
+      await tester.enterText(nameField, 'Warfarin (Coumadin)');
       await tester.pumpAndSettle();
 
       // Verify emergency safety warning auto-populated
@@ -245,7 +245,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: find.byType(Dialog), matching: find.textContaining('DO NOT EXCEED 1 TABLET')),
+        find.descendant(of: find.byType(Dialog), matching: find.textContaining('HIGH OVERDOSE BLEEDING RISK')),
         findsOneWidget,
       );
 
@@ -258,7 +258,7 @@ void main() {
         findsNothing,
       );
       expect(
-        find.descendant(of: find.byType(Dialog), matching: find.textContaining('DO NOT EXCEED 1 TABLET')),
+        find.descendant(of: find.byType(Dialog), matching: find.textContaining('HIGH OVERDOSE BLEEDING RISK')),
         findsNothing,
       );
 
@@ -288,8 +288,8 @@ void main() {
         findsOneWidget,
       );
 
-      // Verify delivery form options exist (Inhalers, Skin patches, Injections, Liquid Drops)
-      expect(find.text('Inhaler'), findsWidgets);
+      // Verify delivery form options (Inhaler removed; Skin Patch, Injection, Liquid Drops kept)
+      expect(find.text('Inhaler'), findsNothing);
       expect(find.text('Skin Patch'), findsWidgets);
       expect(find.text('Injection'), findsWidgets);
       expect(find.text('Liquid Drops'), findsWidgets);
@@ -359,7 +359,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
 
-      final nameField = find.widgetWithText(TextField, 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)');
+      final nameField = find.widgetWithText(TextField, 'Medication Name (e.g. Painkillers, Biogesic, Amlodipine)');
       expect(nameField, findsOneWidget);
 
       // 1. Type partial query "amlo"

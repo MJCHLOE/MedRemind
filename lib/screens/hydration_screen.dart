@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import '../database/database_helper.dart';
+import '../hydration/calculate_hydration_units.dart';
+import '../hydration/format_hydration_volume.dart';
+import '../hydration/hydration_container_selector.dart';
+import '../hydration/hydration_container_type.dart';
+import '../hydration/hydration_unit_size_selector.dart';
 import '../services/theme_controller.dart';
 
 /// Senior-Friendly, High-Contrast Hydration Screen.
-/// Features a massive visual counter for an 8-glass daily target,
-/// configurable interval reminders (Every 1h, 2h, 3h, 4h between 8 AM - 8 PM),
-/// and fast 1-tap logging for glasses and full bottles.
+/// Supports Glass (8, 11, or 12 glasses daily goal), Bottled water (unit sizes),
+/// and Tumbler (mostly liter unit sizes), plus configurable interval reminders.
 class HydrationScreen extends StatefulWidget {
   const HydrationScreen({super.key});
 
@@ -15,15 +19,30 @@ class HydrationScreen extends StatefulWidget {
 
 class _HydrationScreenState extends State<HydrationScreen> {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
-  static const int _targetGlasses = 8;
-  static const int _mlPerGlass = 250;
 
-  int _glassesDrunk = 0;
+  int _totalMl = 0;
+  HydrationContainerType _containerType = HydrationContainerType.glass;
+  int _targetGlasses = 8;
+  int _selectedBottleMl = 500;
+  int _selectedTumblerMl = 1000;
   bool _isLoading = true;
 
   // Hydration Reminder Settings (Default turned off)
   bool _remindersEnabled = false;
   int _intervalHours = 2;
+
+  int get _targetMl => _targetGlasses * kGlassSizeMl;
+
+  int get _activeUnitMl {
+    switch (_containerType) {
+      case HydrationContainerType.glass:
+        return kGlassSizeMl;
+      case HydrationContainerType.bottle:
+        return _selectedBottleMl;
+      case HydrationContainerType.tumbler:
+        return _selectedTumblerMl;
+    }
+  }
 
   @override
   void initState() {
@@ -31,15 +50,27 @@ class _HydrationScreenState extends State<HydrationScreen> {
     _loadLocalHydration();
   }
 
-  /// Loads today's persisted water intake and reminder settings from SQLite.
+  /// Loads today's persisted water intake, container preferences, and reminder settings from SQLite.
   Future<void> _loadLocalHydration() async {
     try {
-      final savedGlasses = await _dbHelper.getHydrationGlasses();
+      final savedMl = await _dbHelper.getHydrationMl();
+      final prefs = await _dbHelper.getHydrationPreferences();
       final reminderSettings = await _dbHelper.getHydrationReminderSettings();
+
+      final loadedTargetGlasses = prefs['targetGlasses'] as int;
+      final validTarget = kGlassTargetOptions.contains(loadedTargetGlasses)
+          ? loadedTargetGlasses
+          : 8;
 
       if (mounted) {
         setState(() {
-          _glassesDrunk = savedGlasses;
+          _totalMl = savedMl;
+          _containerType = HydrationContainerType.fromStorageKey(
+            prefs['containerType'] as String?,
+          );
+          _targetGlasses = validTarget;
+          _selectedBottleMl = prefs['bottleSizeMl'] as int;
+          _selectedTumblerMl = prefs['tumblerSizeMl'] as int;
           _remindersEnabled = reminderSettings['enabled'] as bool;
           _intervalHours = reminderSettings['intervalHours'] as int;
           _isLoading = false;
@@ -52,17 +83,26 @@ class _HydrationScreenState extends State<HydrationScreen> {
     }
   }
 
-  /// Updates and persists the current glass count to local SQLite.
-  Future<void> _updateCount(int newCount) async {
-    final clamped = newCount < 0 ? 0 : (newCount > 24 ? 24 : newCount);
-    setState(() {
-      _glassesDrunk = clamped;
-    });
-    await _dbHelper.setHydrationGlasses(clamped);
+  Future<void> _savePreferences() async {
+    await _dbHelper.setHydrationPreferences(
+      containerType: _containerType.storageKey,
+      targetGlasses: _targetGlasses,
+      bottleSizeMl: _selectedBottleMl,
+      tumblerSizeMl: _selectedTumblerMl,
+    );
   }
 
-  Future<void> _addGlasses(int count) async {
-    await _updateCount(_glassesDrunk + count);
+  Future<void> _updateTotalMl(int newMl) async {
+    final clamped = newMl.clamp(0, 10000);
+    setState(() {
+      _totalMl = clamped;
+    });
+    await _dbHelper.setHydrationMl(clamped);
+  }
+
+  Future<void> _addActiveUnit() async {
+    final unitMl = _activeUnitMl;
+    await _updateTotalMl(_totalMl + unitMl);
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -76,7 +116,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                count == 1 ? '+1 Glass (250 ml) logged!' : '+$count Glasses (500 ml) logged!',
+                '+1 ${_containerType.label} (${formatHydrationVolume(unitMl)}) logged!',
                 style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
               ),
             ),
@@ -86,14 +126,14 @@ class _HydrationScreenState extends State<HydrationScreen> {
     );
   }
 
-  Future<void> _removeGlass() async {
-    if (_glassesDrunk > 0) {
-      await _updateCount(_glassesDrunk - 1);
+  Future<void> _removeActiveUnit() async {
+    if (_totalMl > 0) {
+      await _updateTotalMl(_totalMl - _activeUnitMl);
     }
   }
 
   Future<void> _resetToday() async {
-    await _updateCount(0);
+    await _updateTotalMl(0);
   }
 
   /// Updates reminder preferences and syncs background alarms
@@ -141,15 +181,52 @@ class _HydrationScreenState extends State<HydrationScreen> {
     );
   }
 
+  IconData _unitIndicatorIcon() {
+    switch (_containerType) {
+      case HydrationContainerType.glass:
+        return Icons.water_drop_rounded;
+      case HydrationContainerType.bottle:
+        return Icons.local_drink_rounded;
+      case HydrationContainerType.tumbler:
+        return Icons.local_cafe_rounded;
+    }
+  }
+
+  String _appBarSubtitle() {
+    switch (_containerType) {
+      case HydrationContainerType.glass:
+        return 'Offline $_targetGlasses-Glass Daily Goal';
+      case HydrationContainerType.bottle:
+        return 'Offline Bottled Water Goal (${formatHydrationVolume(_targetMl)})';
+      case HydrationContainerType.tumbler:
+        return 'Offline Tumbler Goal (${formatHydrationVolume(_targetMl)})';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bool goalMet = _glassesDrunk >= _targetGlasses;
-    final double progress = (_glassesDrunk / _targetGlasses).clamp(0.0, 1.0);
-    final int totalMl = _glassesDrunk * _mlPerGlass;
-    final int targetMl = _targetGlasses * _mlPerGlass;
+    final int targetMl = _targetMl;
+    final bool goalMet = _totalMl >= targetMl;
+    final double progress = (_totalMl / targetMl).clamp(0.0, 1.0);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = ThemeController.instance.palette;
     final Color activeColor = goalMet ? const Color(0xFF50B99B) : palette.primary(isDark);
+
+    final double currentUnits = calculateHydrationUnits(_totalMl, _activeUnitMl);
+    final double targetUnits = calculateHydrationUnits(targetMl, _activeUnitMl);
+    final int visualIconCount = _containerType == HydrationContainerType.glass
+        ? _targetGlasses
+        : targetUnits.ceil().clamp(1, 12);
+    final int filledIconCount = _containerType == HydrationContainerType.glass
+        ? (_totalMl ~/ kGlassSizeMl)
+        : (_totalMl ~/ _activeUnitMl);
+
+    final String primaryButtonLabel =
+        '+1 ${_containerType.label.toUpperCase()} (${formatHydrationVolume(_activeUnitMl).toUpperCase()})';
+
+    final String counterTitle = _containerType == HydrationContainerType.glass
+        ? 'of $_targetGlasses glasses completed'
+        : 'of ${formatHydrationUnits(targetUnits)} ${_containerType.pluralLabel} (${formatHydrationVolume(_activeUnitMl)} each)';
 
     return Scaffold(
       backgroundColor: palette.scaffoldBg(isDark),
@@ -171,7 +248,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
               ),
             ),
             Text(
-              'Offline 8-Glass Daily Goal',
+              _appBarSubtitle(),
               style: TextStyle(
                 fontSize: 14,
                 color: palette.appBarSubtitle(isDark),
@@ -196,9 +273,46 @@ class _HydrationScreenState extends State<HydrationScreen> {
                     // 1. TOP REMINDER CONTROLLER CARD
                     _buildReminderControllerCard(isDark, palette),
 
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 14),
 
-                    // 2. MASSIVE VISUAL COUNTER CARD
+                    // 2. CONTAINER TYPE SELECTOR (Glass / Bottled / Tumbler)
+                    HydrationContainerSelector(
+                      selected: _containerType,
+                      isDark: isDark,
+                      palette: palette,
+                      onChanged: (type) {
+                        setState(() => _containerType = type);
+                        _savePreferences();
+                      },
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // 3. GLASS GOAL (8/11/12) OR BOTTLE/TUMBLER UNIT SIZE SELECTOR
+                    HydrationUnitSizeSelector(
+                      containerType: _containerType,
+                      targetGlasses: _targetGlasses,
+                      bottleSizeMl: _selectedBottleMl,
+                      tumblerSizeMl: _selectedTumblerMl,
+                      isDark: isDark,
+                      palette: palette,
+                      onTargetGlassesChanged: (glasses) {
+                        setState(() => _targetGlasses = glasses);
+                        _savePreferences();
+                      },
+                      onBottleSizeChanged: (ml) {
+                        setState(() => _selectedBottleMl = ml);
+                        _savePreferences();
+                      },
+                      onTumblerSizeChanged: (ml) {
+                        setState(() => _selectedTumblerMl = ml);
+                        _savePreferences();
+                      },
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // 4. MASSIVE VISUAL COUNTER CARD
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                       decoration: BoxDecoration(
@@ -247,9 +361,11 @@ class _HydrationScreenState extends State<HydrationScreen> {
 
                           // MASSIVE NUMERICAL DISPLAY
                           Text(
-                            '$_glassesDrunk',
+                            _containerType == HydrationContainerType.glass
+                                ? '${_totalMl ~/ kGlassSizeMl}'
+                                : formatHydrationUnits(currentUnits),
                             style: TextStyle(
-                              fontSize: 104,
+                              fontSize: 96,
                               height: 1.0,
                               fontWeight: FontWeight.w900,
                               color: activeColor,
@@ -257,12 +373,13 @@ class _HydrationScreenState extends State<HydrationScreen> {
                             ),
                           ),
 
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 6),
 
                           Text(
-                            'of $_targetGlasses glasses completed',
+                            counterTitle,
+                            textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 20,
+                              fontSize: 18,
                               fontWeight: FontWeight.w800,
                               color: palette.textPrimary(isDark),
                             ),
@@ -271,7 +388,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                           const SizedBox(height: 6),
 
                           Text(
-                            '$totalMl ml / $targetMl ml total volume',
+                            '$_totalMl ml / $targetMl ml (${formatHydrationVolume(targetMl)})',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -294,13 +411,13 @@ class _HydrationScreenState extends State<HydrationScreen> {
 
                           const SizedBox(height: 20),
 
-                          // 8 Visual Glass Indicators
+                          // Visual Container Indicators
                           Wrap(
                             spacing: 10,
                             runSpacing: 10,
                             alignment: WrapAlignment.center,
-                            children: List.generate(_targetGlasses, (index) {
-                              final isDrank = index < _glassesDrunk;
+                            children: List.generate(visualIconCount, (index) {
+                              final isDrank = index < filledIconCount;
                               return Container(
                                 width: 44,
                                 height: 44,
@@ -317,7 +434,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                                   ),
                                 ),
                                 child: Icon(
-                                  Icons.water_drop_rounded,
+                                  _unitIndicatorIcon(),
                                   color: isDrank
                                       ? palette.onPrimary(isDark)
                                       : palette.textSecondary(isDark),
@@ -332,83 +449,45 @@ class _HydrationScreenState extends State<HydrationScreen> {
 
                     const SizedBox(height: 20),
 
-                    // 3. FAST LOGGING ACTION BUTTONS (Glass + Bottle)
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 60),
-                            child: ElevatedButton.icon(
-                              onPressed: () => _addGlasses(1),
-                              icon: const Icon(Icons.add_circle, size: 26),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '+1 GLASS (250 ML)',
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: palette.primary(isDark),
-                                foregroundColor: palette.onPrimary(isDark),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                                elevation: 2,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
+                    // 5. FAST LOGGING ACTION BUTTON (Active Container & Unit Size)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 60),
+                      child: ElevatedButton.icon(
+                        onPressed: _addActiveUnit,
+                        icon: const Icon(Icons.add_circle, size: 26),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            primaryButtonLabel,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.4,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 60),
-                            child: ElevatedButton.icon(
-                              onPressed: () => _addGlasses(2),
-                              icon: const Icon(Icons.local_drink_rounded, size: 22),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '+2 BOTTLE',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: palette.accentSoft(isDark),
-                                foregroundColor: palette.primary(isDark),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-                                elevation: 1,
-                                side: BorderSide(color: palette.primary(isDark), width: 1.8),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                            ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: palette.primary(isDark),
+                          foregroundColor: palette.onPrimary(isDark),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          elevation: 2,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                      ],
+                      ),
                     ),
 
                     const SizedBox(height: 12),
 
-                    // 4. SECONDARY ACTIONS: REMOVE & RESET
+                    // 6. SECONDARY ACTIONS: REMOVE & RESET
                     Row(
                       children: [
                         Expanded(
                           child: SizedBox(
                             height: 50,
                             child: OutlinedButton.icon(
-                              onPressed: _glassesDrunk > 0 ? _removeGlass : null,
+                              onPressed: _totalMl > 0 ? _removeActiveUnit : null,
                               icon: const Icon(Icons.remove_circle_outline, size: 22),
                               label: const Text(
                                 'REMOVE 1',
@@ -435,7 +514,7 @@ class _HydrationScreenState extends State<HydrationScreen> {
                           child: SizedBox(
                             height: 50,
                             child: OutlinedButton.icon(
-                              onPressed: _glassesDrunk > 0 ? _resetToday : null,
+                              onPressed: _totalMl > 0 ? _resetToday : null,
                               icon: const Icon(Icons.refresh_rounded, size: 22),
                               label: const Text(
                                 'RESET',

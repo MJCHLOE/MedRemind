@@ -54,11 +54,11 @@ void main() {
     test('insertMedication correctly persists emergencySafetyInfo in SQLite', () async {
       final dbHelper = DatabaseHelper.instance;
 
-      const safetyWarning = 'DO NOT EXCEED 1 TABLET IN 24 HOURS. Overdose causes extreme drowsiness.';
+      const safetyWarning = 'HIGH OVERDOSE BLEEDING RISK: Narrow therapeutic index. Overdose causes fatal internal hemorrhage. Strictly follow prescribed dosage and INR monitoring.';
       final med = Medication(
         id: 'test_safety_info_1',
-        name: 'Cetirizine 10mg',
-        dosage: '1 Tablet',
+        name: 'Warfarin (Coumadin)',
+        dosage: '2 mg',
         scheduledTime: '08:00 AM',
         instructions: 'Take with water',
         isTaken: false,
@@ -80,8 +80,8 @@ void main() {
 
       final med = Medication(
         id: 'test_update_1',
-        name: 'Cetirizine 10mg',
-        dosage: '1 Tablet',
+        name: 'Amlodipine (Norvasc)',
+        dosage: '5 mg',
         scheduledTime: '02:00 PM',
         instructions: 'Take daily',
         isTaken: false,

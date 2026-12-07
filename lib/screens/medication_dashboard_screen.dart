@@ -695,8 +695,12 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
       text: existing?.remainingDoses != null ? '${existing!.remainingDoses}' : '',
     );
 
-    // Delivery Form: 'Tablet', 'Inhaler', 'Skin Patch', 'Injection', 'Liquid Drops'
-    String selectedMedicineType = existing?.category ?? 'Tablet';
+    // Delivery Form: 'Tablet', 'Skin Patch', 'Injection', 'Liquid Drops'
+    const validDeliveryForms = ['Tablet', 'Skin Patch', 'Injection', 'Liquid Drops'];
+    String selectedMedicineType =
+        (existing != null && validDeliveryForms.contains(existing.category))
+            ? existing.category
+            : 'Tablet';
 
     // Schedule Type: 'daily' (Every 1 Day), 'interval' (Every X Hours)
     String scheduleType = 'daily';
@@ -757,9 +761,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
             '100 Units/ml',
             '1 Injection',
           ];
-          break;
-        case 'Inhaler':
-          base = ['2 Puffs', '1 Puff', '3 Puffs', '4 Puffs', '90 mcg', '100 mcg', '200 mcg'];
           break;
         case 'Liquid Drops':
           base = ['2 Drops', '1 Drop', '3 Drops', '5 Drops', '10 Drops', '5 ml', '10 ml'];
@@ -932,13 +933,11 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                             ? Icons.warning_amber_rounded
                                             : (preset.category == 'Injection'
                                                 ? Icons.vaccines_rounded
-                                                : (preset.category == 'Inhaler'
-                                                    ? Icons.air_rounded
-                                                    : (preset.category == 'Skin Patch'
-                                                        ? Icons.healing_rounded
-                                                        : (preset.category == 'Liquid Drops'
-                                                            ? Icons.water_drop_rounded
-                                                            : Icons.medication_rounded)))),
+                                                : (preset.category == 'Skin Patch'
+                                                    ? Icons.healing_rounded
+                                                    : (preset.category == 'Liquid Drops'
+                                                        ? Icons.water_drop_rounded
+                                                        : Icons.medication_rounded))),
                                         size: 16,
                                         color: preset.isHighRisk
                                             ? const Color(0xFFDC2626)
@@ -1026,7 +1025,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           ),
                           items: [
                             {'type': 'Tablet', 'icon': Icons.medication_rounded, 'label': 'Tablet / Pill / Capsule'},
-                            {'type': 'Inhaler', 'icon': Icons.air_rounded, 'label': 'Inhaler (Puffs / Spray)'},
                             {'type': 'Skin Patch', 'icon': Icons.healing_rounded, 'label': 'Skin Patch / Topical'},
                             {'type': 'Injection', 'icon': Icons.vaccines_rounded, 'label': 'Injection / Insulin (Units)'},
                             {'type': 'Liquid Drops', 'icon': Icons.water_drop_rounded, 'label': 'Liquid Drops / Syrup'},
@@ -1059,8 +1057,6 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 selectedMedicineType = val;
                                 if (selectedMedicineType == 'Injection') {
                                   dosageController.text = '200mg';
-                                } else if (selectedMedicineType == 'Inhaler') {
-                                  dosageController.text = '2 Puffs';
                                 } else if (selectedMedicineType == 'Skin Patch') {
                                   dosageController.text = '1 Patch';
                                 } else if (selectedMedicineType == 'Liquid Drops') {
@@ -1089,7 +1085,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                 : fieldText,
                           ),
                           decoration: InputDecoration(
-                            labelText: 'Medication Name (e.g. Painkillers, Cetirizine, Amlodipine)',
+                            labelText: 'Medication Name (e.g. Painkillers, Biogesic, Amlodipine)',
                             labelStyle: TextStyle(
                               fontWeight: FontWeight.w800,
                               color: isHighRiskDetected ? const Color(0xFFDC2626) : fieldLabel,
@@ -1192,13 +1188,11 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                       ? Icons.warning_amber_rounded
                                       : (suggestion.category == 'Injection'
                                           ? Icons.vaccines_rounded
-                                          : (suggestion.category == 'Inhaler'
-                                              ? Icons.air_rounded
-                                              : (suggestion.category == 'Skin Patch'
-                                                  ? Icons.healing_rounded
-                                                  : (suggestion.category == 'Liquid Drops'
-                                                      ? Icons.water_drop_rounded
-                                                      : Icons.medication_rounded))));
+                                          : (suggestion.category == 'Skin Patch'
+                                              ? Icons.healing_rounded
+                                              : (suggestion.category == 'Liquid Drops'
+                                                  ? Icons.water_drop_rounded
+                                                  : Icons.medication_rounded)));
                                   final iconColor = suggestion.isHighRisk
                                       ? const Color(0xFFDC2626)
                                       : const Color(0xFF0284C7);
@@ -1277,7 +1271,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                         ],
                         const SizedBox(height: 14),
 
-                        // Unified Dosage Dropdown (with units directly included, e.g. "200mg", "10 Units", "2 Puffs")
+                        // Unified Dosage Dropdown (with units directly included, e.g. "200mg", "10 Units", "1 Tablet")
                         DropdownButtonFormField<String>(
                           key: ValueKey('dosage_${selectedMedicineType}_${dosageController.text}'),
                           initialValue: dosageController.text.isNotEmpty &&
@@ -1294,7 +1288,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                           decoration: InputDecoration(
                             labelText: selectedMedicineType == 'Injection'
                                 ? 'Dosage on Syringe (e.g. 200mg, 10 Units)'
-                                : 'Dosage (e.g. 500mg, 2 Puffs, 1 Tablet)',
+                                : 'Dosage (e.g. 500mg, 1 Tablet, 2 Drops)',
                             labelStyle: TextStyle(fontWeight: FontWeight.w700, color: fieldLabel),
                             filled: true,
                             fillColor: fieldBg,
@@ -1774,7 +1768,7 @@ class _MedicationDashboardScreenState extends State<MedicationDashboardScreen> {
                                     ),
                                     content: Text(
                                       validation.errorMessage ??
-                                          '"$name" is not recognized as a medicine or pharmaceutical product. MedRemind is exclusively for medications, inhalers, patches, injections, and medical drops.\n\nPlease enter a recognized medication name.',
+                                          '"$name" is not recognized as a medicine or pharmaceutical product. MedRemind is exclusively for medications, patches, injections, and medical drops.\n\nPlease enter a recognized medication name.',
                                       style: TextStyle(
                                         fontSize: 14.5,
                                         fontWeight: FontWeight.w600,

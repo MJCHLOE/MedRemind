@@ -42,11 +42,6 @@ class _MedicationCardState extends State<MedicationCard> {
         combined.contains('unit')) {
       return Icons.vaccines_rounded;
     }
-    if (cat.contains('inhaler') ||
-        combined.contains('inhaler') ||
-        combined.contains('puff')) {
-      return Icons.air_rounded;
-    }
     if (cat.contains('patch') || combined.contains('patch')) {
       return Icons.healing_rounded;
     }
